@@ -1,5 +1,3 @@
-
-
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
@@ -399,3 +397,184 @@ uint8_t led_on_packet[] =
     0x41, 0x00,             // LED address (65)
     0x01, 0x00,             // Data length (1 byte)
     0x01,                   // Servo ID
+    0x01,                   // LED ON
+    0x1E, 0x27              // CRC
+};
+
+// int main(void)
+// {
+//     cy_rslt_t result;
+
+//     /* Initialize the device and board peripherals */
+//     result = cybsp_init();
+//     if (result != CY_RSLT_SUCCESS)
+//     {
+//         CY_ASSERT(0);
+//     }
+
+//     Pixy2Version version;
+//     Pixy2Block blocks[PIXY_MAX_BLOCKS];
+//     uint8_t block_count = 0U;
+
+//     SystemCoreClockUpdate();
+
+//     /* 1 ms system tick for UART receive timeouts. */
+//     if (SysTick_Config(SystemCoreClock / 1000U) != 0U)
+//     {
+//         while (1)
+//         {
+//             /* SysTick configuration error */
+//         }
+//     }
+
+//     XMC_UART_CH_ClearStatusFlag(
+//         PIXY_UART,
+//         (uint32_t)  (XMC_UART_CH_STATUS_FLAG_RECEIVE_INDICATION |
+//                     XMC_UART_CH_STATUS_FLAG_ALTERNATIVE_RECEIVE_INDICATION |
+//                     XMC_UART_CH_STATUS_FLAG_DATA_LOST_INDICATION)
+//     );
+
+//     // /* First, verify the UART link using Pixy2's version request. */
+//     g_pixy_version_ok = (uint8_t)Pixy2_GetVersion(&version);
+
+//     if (g_pixy_version_ok)
+//     {
+//         printf("\r\nPixy2 UART Communication: SUCCESS\r\n");
+
+//         printf("Hardware Version: %u\r\n",
+//             (unsigned int)version.hardware_version);
+
+//         printf("Firmware Version: %u.%u\r\n",
+//             (unsigned int)version.firmware_major,
+//             (unsigned int)version.firmware_minor);
+
+//         printf("Firmware Build: %u\r\n",
+//             (unsigned int)version.firmware_build);
+
+//         printf("Firmware Type: %s\r\n",
+//             version.firmware_type);
+//     }
+//     else
+//     {
+//         printf("\r\nERROR: Pixy2 communication failed!\r\n");
+//     }
+
+//     dynamixel_broadcast_packet(led_on_packet, sizeof(led_on_packet));
+
+//     while (1)
+//     {
+//         if (Pixy2_GetBlocks(0xFFU, 10U, blocks, &block_count)) //asking for the collction of data the pixy is currently seeing
+//         {
+//             g_pixy_comm_ok = 1U;
+//             g_pixy_block_count = block_count; //how many beacons it's seeing
+
+//             if (block_count > 0U)
+//             {
+//                 g_pixy_detected = 1U;
+
+//                 g_pixy_signature = blocks[0].signature; //A signature is 'red beacon'
+//                 //Have to determine what x & y would be the middle (from docs)
+//                 //Determine 
+//                 g_pixy_x = blocks[0].x;
+//                 g_pixy_y = blocks[0].y;
+//                 g_pixy_width = blocks[0].width;
+//                 g_pixy_height = blocks[0].height;
+//                 g_pixy_angle = blocks[0].angle;
+
+//                 printf("Block 0: sig=%u x=%u y=%u w=%u h=%u angle=%d\r\n",
+//                     (unsigned int)g_pixy_signature,
+//                     (unsigned int)g_pixy_x,
+//                     (unsigned int)g_pixy_y,
+//                     (unsigned int)g_pixy_width,
+//                     (unsigned int)g_pixy_height,
+//                     (int)g_pixy_angle);
+//             }
+//             else
+//             {
+//                 g_pixy_detected = 0U;
+//             }
+//         }
+//         else
+//         {
+//             g_pixy_comm_ok = 0U;
+//             g_pixy_detected = 0U;
+//         }
+//     }
+// } //main
+
+
+
+//Make states for the state machine
+typedef enum {   
+    STATE_APPROACH, 
+    STATE_TURN_AROUND, 
+    STATE_SEARCH     
+ } nav_state_t;
+
+static nav_state_t state = STATE_APPROACH; //Make the state variable and start it in the aaproach state
+// static bool lost_old_beacons = false;
+
+//State machine for beacon sensing and movement between the 2 beacons
+void beacon_sensing(){
+
+    //Declare some vars
+
+    int x_max = 315;
+
+    int x_center = x_max / 2;
+
+    //Declare these to pass into Pixy2_GetBlocks
+    Pixy2Block blocks[PIXY_MAX_BLOCKS];
+    uint8_t block_count = 0;
+
+        //configures an array of bloks and puts the biggest one at blocks[0]. If it doesnt return true, return (not a good read.)
+        if (!Pixy2_GetBlocks(0xFFU, 10U, blocks, &block_count)){
+            printf("pixy read failed\r\n");
+            return;
+        }//if - error
+
+        switch (state){
+            case (STATE_APPROACH):
+                if(block_count == 0){
+                    state = STATE_SEARCH;
+                }//if
+                else if (blocks[0].width > CLOSE_WIDTH) {        // tune this number
+                    state = STATE_TURN_AROUND;
+                }//else if
+                //IF OFF COURSE, STEER.
+                else if (blocks[0].x > x_center  + 20){ //Beacons are right of center
+                    printf("turn right\n");
+                }//if
+                else if (blocks[0].x < x_center - 20){ //Beacons are left of center
+                    printf("turn left\n");
+                }//else if
+                else {
+                    printf("walk forward\n");                    // centered: stay on course
+                }//else
+                break;
+
+            case STATE_TURN_AROUND:
+            //If no beacons in sight, search for them
+                if (block_count == 0) {
+                    state = STATE_SEARCH;            // old beacons gone, now look for the new ones
+                }//if
+                //Else turn around until the old beacons leave view
+                else {
+                    printf("turning around (turn left until the old beacons leave view)\n");
+                }//else
+                break;
+
+
+                //Lost, so rotate until you see something.
+            case STATE_SEARCH:
+                if (block_count > 0) {
+                    state = STATE_APPROACH;      // found something, steering takes over
+                }
+                else {
+                    printf("turn left (searching)\n");
+                }
+                break;
+
+
+        }//switch
+}//beacon_sensing
