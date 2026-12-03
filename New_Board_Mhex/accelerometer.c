@@ -2,7 +2,7 @@
 #include "cy_utils.h"
 #include "i2c.h"
 #include <stdio.h>
-
+#include "accelerometer.h"
 
 
 // int _write(int file, char *ptr, int len)
@@ -18,11 +18,6 @@
 // }
 
 
-
-#define ACCEL_ADDR   (0b0011110 << 1)   // device's 7-bit I2C address, shifted left once for R/W (ADDRESS OF 1ST ACCELEROMETER)
-
-#define ACCEL_ADDR2  (0b0011101 << 1)  // SA0 = VDD,  sihifted left once for  R/W (ADDRESS OF 2ND ACCELEROMETER) 
-
 #define CTRL1_REG    0x20          // CTRL1 register address
 #define CTRL1_VALUE  0x67          // AODR=0110 (100 Hz), BDU=0, Z/Y/X enabled
 
@@ -32,7 +27,7 @@
 bool configure_ctrl1() //Configure the first accelerometer
 {
     uint8_t data[2] = { CTRL1_REG, CTRL1_VALUE };
-    return i2c_write_bytes(XMC_I2C1_CH0, ACCEL_ADDR, data, 2);
+    return i2c_write_bytes(XMC_I2C1_CH1, ACCEL_ADDR, data, 2);
 }//configure_ctrl1
 
 
@@ -50,8 +45,8 @@ int16_t get_acceleration(void){
     //FIRST SENSOR:
     uint8_t data = 0b10101000; // 0x28 + SUB[7] increment bit
     uint8_t read_data[6];
-    i2c_write_bytes(XMC_I2C1_CH0, 0x3C, &data, 1);
-    i2c_read_bytes(XMC_I2C1_CH0, 0x3D, read_data, 6);
+    i2c_write_bytes(XMC_I2C1_CH1, 0x3C, &data, 1);
+    i2c_read_bytes(XMC_I2C1_CH1, 0x3D, read_data, 6);
 
     int16_t x = combine_bytes(read_data[1], read_data[0]);
     int16_t y = combine_bytes(read_data[3], read_data[2]);
@@ -67,5 +62,40 @@ int16_t get_acceleration(void){
 
     return combine_bytes(read_data[5], read_data[4]);
 }//get_acceleration
+
+
+//====================================================================
+//INTERRUPT STUFF:
+//====================================================================
+
+//Idea: When the robot flips over, fire an interrupt to set a flipped flag to true. Then main() will see it and print "flipped" to the terminal since it's slow to do that in an interrupt handler function.
+
+
+//Write bit field function from lab 4 --> this writes to a part of a register.
+//Changes registers inside the XMC, which the processor reaches through a memory address
+void wr_bit_field(uint32_t reg_addr, int bit_pos, int field_size, int value) {
+    volatile uint32_t *reg = (volatile uint32_t *)(uintptr_t)reg_addr;
+
+    uint32_t data = *reg;
+
+    uint32_t mask = (1 << (field_size + 1)) - 1; // CHECK
+
+    mask = mask << bit_pos;
+
+    // Clear field
+    data &= ~mask;
+
+    // Set field
+    data |= (value << bit_pos);
+
+    *reg = data;
+}//wr_bit_field
+
+// Write one byte to one register inside the accelerometer
+bool write_accel_reg(uint8_t reg, uint8_t value)
+{
+    uint8_t data[2] = { reg, value };
+    return i2c_write_bytes(XMC_I2C1_CH1, ACCEL_ADDR, data, 2);
+}
 
 

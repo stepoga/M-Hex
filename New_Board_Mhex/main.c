@@ -17,7 +17,8 @@
 #include "cy_utils.h"
 #include <stdio.h>
 #include <stdint.h>
-
+#include "i2c.h"
+#include "accelerometer.h"
 
 #define PIXY_UART                    (XMC_UART1_CH1)
 
@@ -28,7 +29,15 @@ uint32_t Pixy2_Millis(void);
 void beacon_sensing(void);
 bool Pixy2_UartReadByteUntil(uint8_t *value, uint32_t deadline_ms);
 
-//MAIN FOR ACCELERATION/FLIPPED: 
+
+volatile bool flipped = false; //'flipped' flagI don't understand that 
+
+void IRQ3_Handler(void){ //Naming specific to XMC1400 (from CTRL+P -> startup_XMC14 file)
+    flipped = true; //Set the robot to flipped
+} // ERU0_0_IRQHandler (interrupt handler function)
+
+
+// MAIN FOR ACCELERATION/FLIPPED: 
 // int main(void)
 // {
 //     cy_rslt_t result;
@@ -39,6 +48,21 @@ bool Pixy2_UartReadByteUntil(uint8_t *value, uint32_t deadline_ms);
 //     {
 //         CY_ASSERT(0);
 //     }
+
+
+// write_accel_reg(0x32, 0x30);  // IG_THS1: sensitivity
+// write_accel_reg(0x33, 0x00);  // IG_DUR1: no hold time
+// write_accel_reg(0x30, 0x50);  // IG_CFG1: 6D mode, Z-down event
+// write_accel_reg(0x22, 0x20);  // CTRL3: send interrupt 1 out the INT1 pin
+
+
+// uint8_t reg = 0x31;      // IG_SRC1
+// uint8_t src;
+// i2c_write_bytes(XMC_I2C1_CH0, ACCEL_ADDR, &reg, 1);
+// i2c_read_bytes(XMC_I2C1_CH0, ACCEL_ADDR | 1, &src, 1);
+// printf("IG_SRC1 = 0x%02X\n\r", src);
+
+
 //     int auto_mode = 0;
 //     while (1) {
 
@@ -59,46 +83,73 @@ bool Pixy2_UartReadByteUntil(uint8_t *value, uint32_t deadline_ms);
 
 // }
 
-//MAIN FOR PIXY:
+
+//Test main for accelerometer:
 int main(void)
 {
     cy_rslt_t result = cybsp_init();
-    printf("boot\r\n");
     if (result != CY_RSLT_SUCCESS) { CY_ASSERT(0); }
 
-    SystemCoreClockUpdate();
-    if (SysTick_Config(SystemCoreClock / 1000U) != 0U) { while (1) {} }
+    configure_ctrl1();            // accelerometer on, 100 Hz
+    write_accel_reg(0x32, 0x30);  // IG_THS1
+    write_accel_reg(0x33, 0x00);  // IG_DUR1
+    write_accel_reg(0x30, 0x60);  // IG_CFG1: Z-high event
+    write_accel_reg(0x22, 0x20);  // CTRL3: send it out INT1
 
-    XMC_UART_CH_ClearStatusFlag(PIXY_UART,
-        (uint32_t)(XMC_UART_CH_STATUS_FLAG_RECEIVE_INDICATION |
-                   XMC_UART_CH_STATUS_FLAG_ALTERNATIVE_RECEIVE_INDICATION |
-                   XMC_UART_CH_STATUS_FLAG_DATA_LOST_INDICATION));
+    NVIC_ClearPendingIRQ((IRQn_Type)3); //# musst math OGU
+    NVIC_EnableIRQ((IRQn_Type)3);
 
-    // (keep your Pixy2_GetVersion check here if you like)
+    while (1) {
+        if (flipped) {
+        printf("Flipped!\n\r");
+        XMC_Delay(500);      // wait for the bouncing to settle
+        flipped = false;     // throw away any repeats that came in meanwhile
+        }
+    }
+}
+
+
+
+// //MAIN FOR PIXY:
+// int main(void)
+// {
+//     cy_rslt_t result = cybsp_init();
+//     printf("boot\r\n");
+//     if (result != CY_RSLT_SUCCESS) { CY_ASSERT(0); }
+
+//     SystemCoreClockUpdate();
+//     if (SysTick_Config(SystemCoreClock / 1000U) != 0U) { while (1) {} }
+
+//     XMC_UART_CH_ClearStatusFlag(PIXY_UART,
+//         (uint32_t)(XMC_UART_CH_STATUS_FLAG_RECEIVE_INDICATION |
+//                    XMC_UART_CH_STATUS_FLAG_ALTERNATIVE_RECEIVE_INDICATION |
+//                    XMC_UART_CH_STATUS_FLAG_DATA_LOST_INDICATION));
+
+//     // (keep your Pixy2_GetVersion check here if you like)
 
 
 
     
-    uint32_t next_tick = 0U;
-    while (1)
-    {
-        // if ((int32_t)(Pixy2_Millis() - next_tick) >= 0)
-        // {
-        //     next_tick = Pixy2_Millis() + 50U;   // run about 20 times per second
-        //     beacon_sensing();
-        // }
+//     uint32_t next_tick = 0U;
+//     while (1)
+//     {
+//         // if ((int32_t)(Pixy2_Millis() - next_tick) >= 0)
+//         // {
+//         //     next_tick = Pixy2_Millis() + 50U;   // run about 20 times per second
+//         //     beacon_sensing();
+//         // }
 
-        uint8_t rx = 0xAA;
-        Pixy2_UartReadByteUntil(&rx, 1000U);
-        printf("rx: %x\r\n", rx);
+//         uint8_t rx = 0xAA;
+//         Pixy2_UartReadByteUntil(&rx, 1000U);
+//         printf("rx: %x\r\n", rx);
 
-    }
-
-
+//     }
 
 
 
-}
+
+
+// }
 
 /* [] END OF FILE */
 
