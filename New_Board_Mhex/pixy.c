@@ -4,41 +4,18 @@
 #include "xmc_gpio.h"
 #include "xmc_uart.h"
 #include "cybsp.h"
+#include "pixy.h"
 #include "cy_utils.h"
 #include <stdio.h>
 
-#define PIXY_UART                    (XMC_UART1_CH1)
-#define PIXY_RESPONSE_TIMEOUT_MS    (300U)
-#define PIXY_MAX_PAYLOAD             (255U)
-#define PIXY_MAX_BLOCKS              (18U)
+
 
 #define DXL_UART                     (XMC_UART1_CH0)
 #define DXL_BAUDRATE                  (57600U)
 
 
-#define CLOSE_WIDTH 100 //CHANGE THIS NUMBER LATER IF NEEDED. FOR BEACON SENSING
+// #define CLOSE_WIDTH 100 //CHANGE THIS NUMBER LATER IF NEEDED. FOR BEACON SENSING
 // if the width of the beacon is greater than this number, then we are close enough to the beacon to turn around and go back to the other beacon.
-
-typedef struct
-{
-    uint16_t hardware_version;
-    uint8_t  firmware_major;
-    uint8_t  firmware_minor;
-    uint16_t firmware_build;
-    char     firmware_type[11];
-} Pixy2Version;
-
-typedef struct
-{
-    uint16_t signature;
-    uint16_t x;
-    uint16_t y;
-    uint16_t width;
-    uint16_t height;
-    int16_t  angle;
-    uint8_t  tracking_index;
-    uint8_t  age;
-} Pixy2Block;
 
 int _write(int file, char *ptr, int len)
 {
@@ -515,7 +492,7 @@ static nav_state_t state = STATE_APPROACH; //Make the state variable and start i
 // static bool lost_old_beacons = false;
 
 //State machine for beacon sensing and movement between the 2 beacons
-void beacon_sensing(){
+void beacon_sensing(void){
 
     //Declare some vars
 

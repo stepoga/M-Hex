@@ -19,8 +19,7 @@
 #include <stdint.h>
 #include "i2c.h"
 #include "accelerometer.h"
-
-#define PIXY_UART                    (XMC_UART1_CH1)
+#include "pixy.h"
 
 
 //Forwarded functions
@@ -84,72 +83,70 @@ void IRQ3_Handler(void){ //Naming specific to XMC1400 (from CTRL+P -> startup_XM
 // }
 
 
-//Test main for accelerometer:
+// //Test main for accelerometer:
+// int main(void)
+// {
+//     cy_rslt_t result = cybsp_init();
+//     if (result != CY_RSLT_SUCCESS) { CY_ASSERT(0); }
+
+//     configure_ctrl1();            // accelerometer on, 100 Hz
+//     write_accel_reg(0x32, 0x30);  // IG_THS1
+//     write_accel_reg(0x33, 0x00);  // IG_DUR1
+//     write_accel_reg(0x30, 0x60);  // IG_CFG1: Z-high event
+//     write_accel_reg(0x22, 0x20);  // CTRL3: send it out INT1
+
+//     NVIC_ClearPendingIRQ((IRQn_Type)3); //# musst math OGU
+//     NVIC_EnableIRQ((IRQn_Type)3);
+
+//     while (1) {
+//         if (flipped) {
+//         printf("Flipped!\n\r");
+//         XMC_Delay(500);      // wait for the bouncing to settle
+//         flipped = false;     // throw away any repeats that came in meanwhile
+//         }
+//     }
+// }
+
+//pixy main
 int main(void)
 {
     cy_rslt_t result = cybsp_init();
     if (result != CY_RSLT_SUCCESS) { CY_ASSERT(0); }
 
-    configure_ctrl1();            // accelerometer on, 100 Hz
-    write_accel_reg(0x32, 0x30);  // IG_THS1
-    write_accel_reg(0x33, 0x00);  // IG_DUR1
-    write_accel_reg(0x30, 0x60);  // IG_CFG1: Z-high event
-    write_accel_reg(0x22, 0x20);  // CTRL3: send it out INT1
+    SystemCoreClockUpdate();
+    if (SysTick_Config(SystemCoreClock / 1000U) != 0U) { while (1) {} }
 
-    NVIC_ClearPendingIRQ((IRQn_Type)3); //# musst math OGU
-    NVIC_EnableIRQ((IRQn_Type)3);
+    printf("boot\r\n");
 
-    while (1) {
-        if (flipped) {
-        printf("Flipped!\n\r");
-        XMC_Delay(500);      // wait for the bouncing to settle
-        flipped = false;     // throw away any repeats that came in meanwhile
+    XMC_UART_CH_ClearStatusFlag(PIXY_UART,
+        (uint32_t)(XMC_UART_CH_STATUS_FLAG_RECEIVE_INDICATION |
+                   XMC_UART_CH_STATUS_FLAG_ALTERNATIVE_RECEIVE_INDICATION |
+                   XMC_UART_CH_STATUS_FLAG_DATA_LOST_INDICATION));
+
+    /* Step 1: confirm the link before testing the state machine. */
+    Pixy2Version version;
+    while (!Pixy2_GetVersion(&version))
+    {
+        printf("pixy version failed, retrying\r\n");
+        uint32_t t = Pixy2_Millis() + 500U;
+        while ((int32_t)(Pixy2_Millis() - t) < 0) { }
+    }
+    printf("pixy fw %u.%u build %u\r\n",
+           (unsigned)version.firmware_major,
+           (unsigned)version.firmware_minor,
+           (unsigned)version.firmware_build);
+
+    /* Step 2: run the state machine at ~20 Hz. */
+    uint32_t next_tick = Pixy2_Millis();
+    while (1)
+    {
+        if ((int32_t)(Pixy2_Millis() - next_tick) >= 0)
+        {
+            next_tick = Pixy2_Millis() + 50U;
+            beacon_sensing();
         }
     }
 }
-
-
-
-// //MAIN FOR PIXY:
-// int main(void)
-// {
-//     cy_rslt_t result = cybsp_init();
-//     printf("boot\r\n");
-//     if (result != CY_RSLT_SUCCESS) { CY_ASSERT(0); }
-
-//     SystemCoreClockUpdate();
-//     if (SysTick_Config(SystemCoreClock / 1000U) != 0U) { while (1) {} }
-
-//     XMC_UART_CH_ClearStatusFlag(PIXY_UART,
-//         (uint32_t)(XMC_UART_CH_STATUS_FLAG_RECEIVE_INDICATION |
-//                    XMC_UART_CH_STATUS_FLAG_ALTERNATIVE_RECEIVE_INDICATION |
-//                    XMC_UART_CH_STATUS_FLAG_DATA_LOST_INDICATION));
-
-//     // (keep your Pixy2_GetVersion check here if you like)
-
-
-
-    
-//     uint32_t next_tick = 0U;
-//     while (1)
-//     {
-//         // if ((int32_t)(Pixy2_Millis() - next_tick) >= 0)
-//         // {
-//         //     next_tick = Pixy2_Millis() + 50U;   // run about 20 times per second
-//         //     beacon_sensing();
-//         // }
-
-//         uint8_t rx = 0xAA;
-//         Pixy2_UartReadByteUntil(&rx, 1000U);
-//         printf("rx: %x\r\n", rx);
-
-//     }
-
-
-
-
-
-// }
 
 /* [] END OF FILE */
 
