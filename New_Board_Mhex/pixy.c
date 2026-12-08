@@ -8,6 +8,11 @@
 #include "cy_utils.h"
 #include <stdio.h>
 
+#define STAND   0
+#define FORWARD 1
+#define LEFT    2
+#define REVERSE 3
+#define RIGHT   4
 
 // #define CLOSE_WIDTH 100 //CHANGE THIS NUMBER LATER IF NEEDED. FOR BEACON SENSING
 // if the width of the beacon is greater than this number, then we are close enough to the beacon to turn around and go back to the other beacon.
@@ -301,9 +306,10 @@ static nav_state_t state = STATE_APPROACH; //Make the state variable and start i
 // static bool lost_old_beacons = false;
 
 //State machine for beacon sensing and movement between the 2 beacons
-void beacon_sensing(void){
+uint8_t beacon_sensing(void){
 
     //Declare some vars
+    // printf("Here");
 
     int x_max = 315;
 
@@ -315,27 +321,32 @@ void beacon_sensing(void){
 
         //configures an array of bloks and puts the biggest one at blocks[0]. If it doesnt return true, return (not a good read.)
         if (!Pixy2_GetBlocks(0xFFU, 10U, blocks, &block_count)){
-            printf("pixy read failed\r\n");
-            return;
+            // printf("pixy read failed\r\n");
+            return -1;
         }//if - error
 
         switch (state){
             case (STATE_APPROACH):
                 if(block_count == 0){
                     state = STATE_SEARCH;
+                    return LEFT;
                 }//if
                 else if (blocks[0].width > CLOSE_WIDTH) {        // tune this number
                     state = STATE_TURN_AROUND;
+                    return LEFT;
                 }//else if
                 //IF OFF COURSE, STEER.
                 else if (blocks[0].x > x_center  + 20){ //Beacons are right of center
-                    printf("turn right\n");
+                    // printf("turn right\n");
+                    return RIGHT;
                 }//if
                 else if (blocks[0].x < x_center - 20){ //Beacons are left of center
-                    printf("turn left\n");
+                    // printf("turn left\n");
+                    return LEFT;
                 }//else if
                 else {
-                    printf("walk forward\n");                    // centered: stay on course
+                    // printf("walk forward\n");                    // centered: stay on course
+                    return FORWARD;
                 }//else
                 break;
 
@@ -343,10 +354,12 @@ void beacon_sensing(void){
             //If no beacons in sight, search for them
                 if (block_count == 0) {
                     state = STATE_SEARCH;            // old beacons gone, now look for the new ones
+                    return LEFT;
                 }//if
                 //Else turn around until the old beacons leave view
                 else {
-                    printf("turning around (turn left until the old beacons leave view)\n");
+                    // printf("turning around (turn left until the old beacons leave view)\n");
+                    return LEFT;
                 }//else
                 break;
 
@@ -355,9 +368,11 @@ void beacon_sensing(void){
             case STATE_SEARCH:
                 if (block_count > 0) {
                     state = STATE_APPROACH;      // found something, steering takes over
+                    return FORWARD;
                 }
                 else {
-                    printf("turn left (searching)\n");
+                    // printf("turn left (searching)\n");
+                    return LEFT;
                 }
                 break;
 

@@ -37,6 +37,6 @@ bool Pixy2_UartReadByteUntil(uint8_t *value, uint32_t deadline_ms);
 bool Pixy2_GetVersion(Pixy2Version *version);
 bool Pixy2_GetBlocks(uint8_t signature_mask, uint8_t max_blocks,
                      Pixy2Block *blocks, uint8_t *block_count);
-void beacon_sensing(void);
+uint8_t beacon_sensing(void);
 
 #endif

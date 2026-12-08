@@ -4,6 +4,7 @@
 #include "cybsp.h"
 #include "cy_utils.h"
 #include <stdio.h>
+#include <math.h>
 #include "pd_control.h"
 #include "buehler.h"
 #include "dynamixel.h"
@@ -11,9 +12,13 @@
 #include "accelerometer.h"
 #include "pixy.h"
 
+// #define CYBSP_DEBUG_UART_HW            (XMC_UART1_CH1)
+
 //Buehler clocks for each leg
 Buehler buehler_clocks[LEGS_ACTIVE + 1];
 
+//Gait adaptation code
+float accumulated_current;
 
 // MAIN FOR ACCELERATION/FLIPPED: 
 // int main(void)
@@ -59,31 +64,6 @@ Buehler buehler_clocks[LEGS_ACTIVE + 1];
 //     }//while(1)
 
 
-// }
-
-
-// //Test main for accelerometer:
-// int main(void)
-// {
-//     cy_rslt_t result = cybsp_init();
-//     if (result != CY_RSLT_SUCCESS) { CY_ASSERT(0); }
-
-//     configure_ctrl1();            // accelerometer on, 100 Hz
-//     write_accel_reg(0x32, 0x30);  // IG_THS1
-//     write_accel_reg(0x33, 0x00);  // IG_DUR1
-//     write_accel_reg(0x30, 0x60);  // IG_CFG1: Z-high event
-//     write_accel_reg(0x22, 0x20);  // CTRL3: send it out INT1
-
-//     NVIC_ClearPendingIRQ((IRQn_Type)3); //# musst math OGU
-//     NVIC_EnableIRQ((IRQn_Type)3);
-
-//     while (1) {
-//         if (flipped) {
-//         printf("Flipped!\n\r");
-//         XMC_Delay(500);      // wait for the bouncing to settle
-//         flipped = false;     // throw away any repeats that came in meanwhile
-//         }
-//     }
 // }
 
 //pixy main
@@ -150,26 +130,28 @@ const uint8_t LEFT = 2;
 const uint8_t REVERSE = 3;
 const uint8_t RIGHT = 4;
 
+volatile bool autonomous = false;
+
 //Want the robot to start in a standing position
 int8_t cur_gait = -1;
 int8_t command = STAND;
 
-// int _write(int file, char *ptr, int len)
-// {
-//    (void)file;
-//    for (int i = 0; i < len; i++){
-//        if (ptr[i] == '\n'){
-//            XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, '\r');
-//        }
-//        XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, ptr[i]);
-//    }
-//    return len;
-// }
+int _write(int file, char *ptr, int len)
+{
+   (void)file;
+   for (int i = 0; i < len; i++){
+       if (ptr[i] == '\n'){
+           XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, '\r');
+       }
+       XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, ptr[i]);
+   }
+   return len;
+}
 
 //Forwarded functions
 int16_t get_acceleration(void);
 uint32_t Sys_Millis(void);
-void beacon_sensing(void);
+uint8_t beacon_sensing(void);
 bool Pixy2_UartReadByteUntil(uint8_t *value, uint32_t deadline_ms);
 
 
@@ -203,6 +185,7 @@ int main(void)
     }
 
     XMC_Delay(2000U); //Wait for ESP32 to boot up
+    // printf("testing");
 
     //Configure accelerometer
     configure_ctrl1();            // accelerometer on, 100 Hz
@@ -240,6 +223,7 @@ int main(void)
     };
 
     int count = 0;
+    uint8_t fresh = 0; //0x3F means all servos responded
 
     uint16_t crc = update_crc(0, torque_on_packet, 24);
     torque_on_packet[24] = crc & 0xFF;
@@ -259,11 +243,16 @@ int main(void)
 
         //Superloop
         if(count % 10 == 0){
-            // sync_read_current(rx_buf, sizeof(rx_buf));
+            // fresh = sync_read_current();
+
+            // if(fresh == 0x3F){
+            //     for(int i =1; i <= LEGS_ACTIVE; i++){
+            //         accumulated_current += fabs(present_current[i]);
+            //     }
+            // }
         }
 
-
-        uint8_t fresh = sync_read_state();
+        fresh = sync_read_state();
 
 
         uint32_t now = Sys_Millis();
@@ -308,16 +297,8 @@ int main(void)
         sync_write_velocity();
         count++;
 
-        command = get_user_command(); //Update command based on user input
+        command = get_user_command();
 
     }
 
 }
-
-/* [] END OF FILE */
-
-
-
-
-
-

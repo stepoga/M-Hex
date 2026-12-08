@@ -379,49 +379,6 @@ void setup_dynamixel(void){
 
 }
 
-uint16_t sync_read_current(uint8_t *packet,uint16_t length){
-
-    uint8_t tx_packet[20] = {0xFF, 0xFF, 0xFD, 0x00, 
-                    0xFE, 
-                    0x0D,0x00, 
-                    0x82, 
-                    0x7E, 0x00, 
-                    0x02, 0x00, 
-                    0x01,0x02,0x03,0x04,0x05,0x06, 
-                    0x00, 0x00
-                }; //Sync read currrent for all motors
-
-    uint16_t crc = update_crc(0, tx_packet, 18);
-    tx_packet[18] = crc & 0xFF;
-    tx_packet[19] = (crc >> 8) & 0xFF;
-
-    uint8_t rx_buf[32];
-    uint16_t motors_read = 0;
-
-    dynamixel_send_packet(tx_packet, sizeof(tx_packet));
-
-    for (uint8_t m = 0; m < 6; m++) {
-        uint16_t rx_len = dynamixel_receive_packet(rx_buf, sizeof(rx_buf));
-        if(rx_len == 0) break;
-        if (rx_len < 13) continue;
-
-        uint16_t calc_crc = update_crc(0, rx_buf, rx_len - 2U);
-        uint16_t rx_crc   = (uint16_t)rx_buf[rx_len - 2U] | ((uint16_t)rx_buf[rx_len - 1U] << 8U);
-        uint8_t  id       = rx_buf[4];
-        if (calc_crc != rx_crc || id < 1U || id > LEGS_ACTIVE) continue;
-
-        int16_t raw = (int16_t)(
-            ((uint32_t)rx_buf[9])        |
-            ((uint32_t)rx_buf[10] << 8)  
-        );
-        present_current[id] = (float)raw;
-        motors_read++;
-    }
-
-    return motors_read;
-
-}
-
 static void dxl_wait_bus_idle(void)
 {
     uint8_t junk;
@@ -429,6 +386,49 @@ static void dxl_wait_bus_idle(void)
     while (dynamixel_receive_byte(&junk, 3U)) {
         if (Sys_Millis() - start > 50U) break;
     }
+}
+
+static int16_t le16(const uint8_t *p)
+{
+    return (int16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+uint8_t sync_read_current(void){
+
+    uint8_t tx_packet[20] = {
+        0xFF, 0xFF, 0xFD, 0x00,             //Header
+        0xFE,                               //Broadcast
+        0x0D,0x00,                          //Length
+        0x82,                               //Sync Read
+        0x7E, 0x00,                         //Present current
+        0x02, 0x00,                         //Read 2 bytes
+        0x01,0x02,0x03,0x04,0x05,0x06,      //Servo IDs
+        0x00, 0x00                          //CRC
+    }; //Sync read currrent for all motors
+
+    uint16_t crc = update_crc(0, tx_packet, 18);
+    tx_packet[18] = crc & 0xFF;
+    tx_packet[19] = (crc >> 8) & 0xFF;
+
+    uint8_t rx_buf[32], fresh = 0;
+    dynamixel_send_packet(tx_packet, sizeof(tx_packet));
+
+    for (uint8_t m = 0; m < LEGS_ACTIVE; m++) {
+        uint16_t rx_len = dynamixel_receive_packet(rx_buf, sizeof(rx_buf));
+        if(rx_len < 11) break;
+        if (rx_len != 13) continue;
+
+        uint16_t calc_crc = update_crc(0, rx_buf, rx_len - 2U);
+        uint16_t rx_crc   = (uint16_t)rx_buf[rx_len - 2U] | ((uint16_t)rx_buf[rx_len - 1U] << 8U);
+        uint8_t  id       = rx_buf[4];
+        if (calc_crc != rx_crc || id < 1U || id > LEGS_ACTIVE) continue;
+
+        present_current[id] = (float)le16(&rx_buf[9]);
+        fresh |= (uint8_t)(1U << (id - 1));
+    }
+
+    if (fresh != 0x3F) dxl_wait_bus_idle();
+    return fresh;
 }
 
 static int32_t le32(const uint8_t *p)
@@ -638,6 +638,18 @@ int8_t get_user_command(void)
 
     // printf("Received byte: %02X\n", byte);
 
+    if((byte & MODE_SELECT_MASK) == 0U){
+        //TODO 
+        //Go between autonomous and manual mode
+        autonomous = !autonomous;
+        return STAND;
+
+    }
+
+    if(autonomous){
+        return beacon_sensing();
+    }
+
     //Use mask to get command
     if ((byte & FORWARD_MASK) == 0U) {
         return FORWARD;
@@ -657,11 +669,6 @@ int8_t get_user_command(void)
 
     if((byte & STAND_MASK)== 0U){
         return STAND;
-    }
-
-    if((byte & MODE_SELECT_MASK) == 0U){
-        //TODO 
-        //Go between autonomous and manual mode
     }
 
     //No recognized command

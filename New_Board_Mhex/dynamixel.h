@@ -12,10 +12,11 @@ extern float goal_velocity[LEGS_ACTIVE + 1];
 
 extern Buehler buehler_clocks[LEGS_ACTIVE + 1];
 extern int8_t cur_gait;
+extern volatile bool autonomous;
 
 // uint32_t Sys_Millis(void);
 void setup_dynamixel(void);
-uint16_t sync_read_current(uint8_t *packet,uint16_t length);
+uint8_t sync_read_current(void);
 uint8_t sync_read_state(void);
 void sync_write_velocity(void);
 void dynamixel_send_packet(uint8_t *packet, uint16_t length);
