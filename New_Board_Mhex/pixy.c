@@ -9,25 +9,20 @@
 #include <stdio.h>
 
 
-
-#define DXL_UART                     (XMC_UART1_CH0)
-#define DXL_BAUDRATE                  (57600U)
-
-
 // #define CLOSE_WIDTH 100 //CHANGE THIS NUMBER LATER IF NEEDED. FOR BEACON SENSING
 // if the width of the beacon is greater than this number, then we are close enough to the beacon to turn around and go back to the other beacon.
 
-int _write(int file, char *ptr, int len)
-{
-   (void)file;
-   for (int i = 0; i < len; i++){
-       if (ptr[i] == '\n'){
-           XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, '\r');
-       }
-       XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, ptr[i]);
-   }
-   return len;
-}
+// int _write(int file, char *ptr, int len)
+// {
+//    (void)file;
+//    for (int i = 0; i < len; i++){
+//        if (ptr[i] == '\n'){
+//            XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, '\r');
+//        }
+//        XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, ptr[i]);
+//    }
+//    return len;
+// }
 
 static volatile uint32_t g_milliseconds = 0U;
 
@@ -35,7 +30,7 @@ void SysTick_Handler(void)
 {
     ++g_milliseconds;
 }
- uint32_t Pixy2_Millis(void)
+ uint32_t Sys_Millis(void)
 {
     return g_milliseconds;
 }
@@ -60,7 +55,7 @@ bool Pixy2_UartReadByteUntil(uint8_t *value, uint32_t deadline_ms)
         (uint32_t)(XMC_UART_CH_STATUS_FLAG_RECEIVE_INDICATION |
                    XMC_UART_CH_STATUS_FLAG_ALTERNATIVE_RECEIVE_INDICATION);
 
-    while ((int32_t)(Pixy2_Millis() - deadline_ms) < 0)
+    while ((int32_t)(Sys_Millis() - deadline_ms) < 0)
     {
         uint32_t status = XMC_UART_CH_GetStatusFlag(PIXY_UART);
 
@@ -108,7 +103,7 @@ static bool Pixy2_ReadResponse(uint8_t *response_type,
                                uint8_t *payload_length,
                                uint32_t timeout_ms)
 {
-    uint32_t deadline = Pixy2_Millis() + timeout_ms;
+    uint32_t deadline = Sys_Millis() + timeout_ms;
 
     uint8_t previous = 0U;
     uint8_t current = 0U;
@@ -284,76 +279,6 @@ bool Pixy2_GetBlocks(uint8_t signature_mask,
     return true;
 }
 
-void dynamixel_broadcast_packet(uint8_t *packet, uint16_t length){
-    for (uint16_t i = 0; i < length; i++)
-    {
-        XMC_UART_CH_Transmit(DXL_UART, packet[i]);
-    }
-
-    //Wait until the final stop bit has left the TX pin
-    while ((XMC_UART_CH_GetStatusFlag(DXL_UART) & XMC_UART_CH_STATUS_FLAG_TRANSMISSION_IDLE) == 0U)
-    {
-        //Wait
-    }
-}
-
-void dynamixel_send_packet(uint8_t *packet, uint16_t length)
-{
-    uint16_t i = 0;
-
-    for (uint16_t i = 0; i < length-1; i++)
-    {
-        XMC_UART_CH_Transmit(DXL_UART, packet[i]);
-    }
-
-    __disable_irq();
-
-    XMC_UART_CH_Transmit(DXL_UART, packet[i]);
-
-    //Wait until the final stop bit has left the TX pin
-    while ((XMC_UART_CH_GetStatusFlag(DXL_UART) &
-            XMC_UART_CH_STATUS_FLAG_TRANSMISSION_IDLE) == 0U)
-    {
-        //Wait
-    }
-
-    __enable_irq();
-}
-
-void dynamixel_rx(void){
-
-    XMC_GPIO_CONFIG_t rx_pin_config =
-    {
-        .mode = XMC_GPIO_MODE_INPUT_TRISTATE
-    };
-
-
-}
-
-// void dynamixel_tx(void)
-// {
-//     XMC_GPIO_CONFIG_t tx_pin_config =
-//     {
-//         .mode            = XMC_GPIO_MODE_OUTPUT_PUSH_PULL_ALT1,
-//         .output_level    = XMC_GPIO_OUTPUT_LEVEL_HIGH,
-//         .output_strength = XMC_GPIO_OUTPUT_STRENGTH_STRONG_SOFT_EDGE 
-//     };
-
-//     /* Configure USIC UART, then select its RX input before starting it. */
-//     XMC_UART_CH_Init(PIXY_UART, &uart_config);
-
-//     XMC_UART_CH_SetInputSource(PIXY_UART,
-//                                XMC_UART_CH_INPUT_RXD,
-//                                USIC2_C0_DX0_P5_1);
-
-//     XMC_UART_CH_Start(PIXY_UART);
-
-//     /* Configure the physical pins after starting the USIC channel. */
-//     XMC_GPIO_Init(XMC_GPIO_PORT5, 0U, &tx_pin_config);
-//     XMC_GPIO_Init(XMC_GPIO_PORT5, 1U, &rx_pin_config);
-
-// }
-
 volatile uint8_t  g_pixy_version_ok = 0U;
 volatile uint8_t  g_pixy_comm_ok = 0U;
 volatile uint8_t  g_pixy_detected = 0U;
@@ -364,122 +289,6 @@ volatile uint16_t g_pixy_y = 0U;
 volatile uint16_t g_pixy_width = 0U;
 volatile uint16_t g_pixy_height = 0U;
 volatile int16_t  g_pixy_angle = 0;
-
-uint8_t led_on_packet[] =
-{
-    0xFF, 0xFF, 0xFD, 0x00, // Header
-    0xFE,                   // Broadcast ID
-    0x09, 0x00,             // Packet length
-    0x83,                   // Sync Write instruction
-    0x41, 0x00,             // LED address (65)
-    0x01, 0x00,             // Data length (1 byte)
-    0x01,                   // Servo ID
-    0x01,                   // LED ON
-    0x1E, 0x27              // CRC
-};
-
-// int main(void)
-// {
-//     cy_rslt_t result;
-
-//     /* Initialize the device and board peripherals */
-//     result = cybsp_init();
-//     if (result != CY_RSLT_SUCCESS)
-//     {
-//         CY_ASSERT(0);
-//     }
-
-//     Pixy2Version version;
-//     Pixy2Block blocks[PIXY_MAX_BLOCKS];
-//     uint8_t block_count = 0U;
-
-//     SystemCoreClockUpdate();
-
-//     /* 1 ms system tick for UART receive timeouts. */
-//     if (SysTick_Config(SystemCoreClock / 1000U) != 0U)
-//     {
-//         while (1)
-//         {
-//             /* SysTick configuration error */
-//         }
-//     }
-
-//     XMC_UART_CH_ClearStatusFlag(
-//         PIXY_UART,
-//         (uint32_t)  (XMC_UART_CH_STATUS_FLAG_RECEIVE_INDICATION |
-//                     XMC_UART_CH_STATUS_FLAG_ALTERNATIVE_RECEIVE_INDICATION |
-//                     XMC_UART_CH_STATUS_FLAG_DATA_LOST_INDICATION)
-//     );
-
-//     // /* First, verify the UART link using Pixy2's version request. */
-//     g_pixy_version_ok = (uint8_t)Pixy2_GetVersion(&version);
-
-//     if (g_pixy_version_ok)
-//     {
-//         printf("\r\nPixy2 UART Communication: SUCCESS\r\n");
-
-//         printf("Hardware Version: %u\r\n",
-//             (unsigned int)version.hardware_version);
-
-//         printf("Firmware Version: %u.%u\r\n",
-//             (unsigned int)version.firmware_major,
-//             (unsigned int)version.firmware_minor);
-
-//         printf("Firmware Build: %u\r\n",
-//             (unsigned int)version.firmware_build);
-
-//         printf("Firmware Type: %s\r\n",
-//             version.firmware_type);
-//     }
-//     else
-//     {
-//         printf("\r\nERROR: Pixy2 communication failed!\r\n");
-//     }
-
-//     dynamixel_broadcast_packet(led_on_packet, sizeof(led_on_packet));
-
-//     while (1)
-//     {
-//         if (Pixy2_GetBlocks(0xFFU, 10U, blocks, &block_count)) //asking for the collction of data the pixy is currently seeing
-//         {
-//             g_pixy_comm_ok = 1U;
-//             g_pixy_block_count = block_count; //how many beacons it's seeing
-
-//             if (block_count > 0U)
-//             {
-//                 g_pixy_detected = 1U;
-
-//                 g_pixy_signature = blocks[0].signature; //A signature is 'red beacon'
-//                 //Have to determine what x & y would be the middle (from docs)
-//                 //Determine 
-//                 g_pixy_x = blocks[0].x;
-//                 g_pixy_y = blocks[0].y;
-//                 g_pixy_width = blocks[0].width;
-//                 g_pixy_height = blocks[0].height;
-//                 g_pixy_angle = blocks[0].angle;
-
-//                 printf("Block 0: sig=%u x=%u y=%u w=%u h=%u angle=%d\r\n",
-//                     (unsigned int)g_pixy_signature,
-//                     (unsigned int)g_pixy_x,
-//                     (unsigned int)g_pixy_y,
-//                     (unsigned int)g_pixy_width,
-//                     (unsigned int)g_pixy_height,
-//                     (int)g_pixy_angle);
-//             }
-//             else
-//             {
-//                 g_pixy_detected = 0U;
-//             }
-//         }
-//         else
-//         {
-//             g_pixy_comm_ok = 0U;
-//             g_pixy_detected = 0U;
-//         }
-//     }
-// } //main
-
-
 
 //Make states for the state machine
 typedef enum {   

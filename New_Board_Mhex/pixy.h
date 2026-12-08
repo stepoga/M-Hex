@@ -32,7 +32,7 @@ typedef struct
     uint8_t  age;
 } Pixy2Block;
 
-uint32_t Pixy2_Millis(void);
+uint32_t Sys_Millis(void);
 bool Pixy2_UartReadByteUntil(uint8_t *value, uint32_t deadline_ms);
 bool Pixy2_GetVersion(Pixy2Version *version);
 bool Pixy2_GetBlocks(uint8_t signature_mask, uint8_t max_blocks,
