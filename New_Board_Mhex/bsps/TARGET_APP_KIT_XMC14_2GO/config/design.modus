@@ -138,7 +138,7 @@
                 <Personality template="xmc_eru-etl" version="1.0" instance="BtpdHptljEI">
                     <Block location="eru[0].etl[0]" locked="true"/>
                     <Parameters>
-                        <Param id="eru_edge_detector" value="XMC_ERU_ETL_EDGE_DETECTION_RISING"/>
+                        <Param id="eru_edge_detector" value="XMC_ERU_ETL_EDGE_DETECTION_BOTH"/>
                         <Param id="eru_enable_status_flag_autoclear" value="false"/>
                         <Param id="in_flash" value="true"/>
                     </Parameters>

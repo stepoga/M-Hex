@@ -29,7 +29,7 @@ float goal_velocity[LEGS_ACTIVE + 1];
 //Rewritable globals
 float desired_vel;
 float desired_theta; 
-float standing_theta = 0.0f;
+volatile float standing_theta = 0.0f;
 float actual_vel;
 float actual_theta;
 float kp;
@@ -68,20 +68,23 @@ uint8_t beacon_sensing(void);
 bool Pixy2_UartReadByteUntil(uint8_t *value, uint32_t deadline_ms);
 
 
-// volatile int8_t flipped = 1; //'flipped' flagI don't understand that 
-
 void IRQ3_Handler(void){ //Naming specific to XMC1400 (from CTRL+P -> startup_XMC14 file)
-    standing_theta = 180.0f;
+    standing_theta += 180.0f;
+    standing_theta = fmod(standing_theta,360.0f);
     command = STAND; //Set the robot to flipped
-} // ERU0_0_IRQHandler (interrupt handler function)
 
-volatile bool flag = false;
+}
+
+
+volatile bool perform_gait_adaptation = false;
 
 void IRQ21_Handler(void)
 {
     XMC_CCU4_SLICE_ClearEvent(CCU40_CC40, XMC_CCU4_SLICE_IRQ_ID_PERIOD_MATCH);
-    flag = !flag;
+    perform_gait_adaptation = !perform_gait_adaptation;
+    // printf("%f\n", accumulated_current);
 }
+
 
 
 int main(void)
@@ -113,7 +116,7 @@ int main(void)
     configure_ctrl1();            // accelerometer on, 100 Hz
     write_accel_reg(0x32, 0x30);  // IG_THS1
     write_accel_reg(0x33, 0x00);  // IG_DUR1
-    write_accel_reg(0x30, 0x60);  // IG_CFG1: Z-high event
+    write_accel_reg(0x30, 0xE0);  // IG_CFG1: Z-high event, or Z-low event (can happen on both edges)
     write_accel_reg(0x22, 0x20);  // CTRL3: send it out INT1
 
     NVIC_ClearPendingIRQ((IRQn_Type)3); //# musst math OGU
@@ -182,8 +185,6 @@ int main(void)
 
 
         uint32_t now = Sys_Millis();
-
-        (void)flag;
 
         for(int i = 1; i <= LEGS_ACTIVE; i++){
             

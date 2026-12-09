@@ -556,11 +556,23 @@ void initialize_gait()
 
 void update_gait()
 {
+    uint32_t now = Sys_Millis();
+    uint32_t period_ms = 2000;
+    float duty = 0.55f;
+    float sweep_deg = 55.0;
+    float down_deg = -30.0f;
+    float phases[LEGS_ACTIVE + 1] = {
+        0.0f, 
+        0.0f, 0.5f, 0.0f,
+        0.5f, 0.0f, 0.5f
+    };
+
     int8_t directions[LEGS_ACTIVE + 1] = {
         0, 
         1, 1, 1,
         -1, -1, -1
     };
+    bool pronk = false;
 
     switch(cur_gait){
         case STAND:
@@ -573,6 +585,10 @@ void update_gait()
             break;
 
         case FORWARD:
+            period_ms = 2500;
+            duty = 0.60f;
+            sweep_deg = 45.0;
+            down_deg = -20.0f;
             directions[1] = 1;
             directions[2] = 1;
             directions[3] = 1;
@@ -582,6 +598,10 @@ void update_gait()
             break;
 
         case LEFT:
+            period_ms = 4500;
+            duty = 0.70f;
+            sweep_deg = 20.0;
+            down_deg = -15.0f;
             directions[1] = -1;
             directions[2] = -1;
             directions[3] = -1;
@@ -591,6 +611,10 @@ void update_gait()
             break;
 
         case REVERSE:
+            period_ms = 4000;
+            duty = 0.75f;
+            sweep_deg = 25.0;
+            down_deg = -10.0f;
             directions[1] = -1;
             directions[2] = -1;
             directions[3] = -1;
@@ -600,6 +624,10 @@ void update_gait()
             break;
 
         case RIGHT:
+            period_ms = 4500;
+            duty = 0.70f;
+            sweep_deg = 20.0;
+            down_deg = -15.0f;
             directions[1] = 1;
             directions[2] = 1;
             directions[3] = 1;
@@ -613,9 +641,28 @@ void update_gait()
             break;
     }
 
-    for(int leg = 1; leg <= LEGS_ACTIVE; leg++){
-        buehler_set_direction(&buehler_clocks[leg], directions[leg]);
+    if(cur_gait == STAND){
+        for(int leg = 1; leg <= LEGS_ACTIVE; leg++){
+            buehler_set_direction(&buehler_clocks[leg], directions[leg]);
+        }
+    }else{
+        for (int i = 1; i <= LEGS_ACTIVE; i++)
+        {
+
+            buehler_init(
+                &buehler_clocks[i],
+                now,
+                period_ms,              //Period (ms)
+                duty,                   //Duty factor
+                sweep_deg,              //Sweep (degrees)
+                down_deg,               //Down angle
+                phases[i],              //Phase
+                directions[i],          //Direction
+                pronk                   //Pronk
+            );
+        }
     }
+
 }
 
 
@@ -626,7 +673,7 @@ void init_state(void);
  * 
  * @return Integer value that corresponds to the user command, or -1 if no command was received
  */
- int8_t get_user_command(void)
+int8_t get_user_command(void)
 {
     /* Check for incoming user commands */
     if (!XMC_USIC_CH_RXFIFO_IsEmpty(ESP_UART)) {
@@ -670,4 +717,51 @@ void init_state(void);
 
     /* No new command in manual mode */
     return -1;
+}
+
+volatile bool first_time = true;
+float baseline_current;
+float baseline_offset;
+float delta_offset = 0.01;
+volatile bool tried_lowering = true;
+
+
+void adapt_gait(float accumulated_current){
+    if(first_time){
+        baseline_current = accumulated_current;
+        baseline_offset = buehler_get_down(&buehler_clocks[1]);
+        first_time = !first_time;
+    }else{
+        printf("%f\n", baseline_current);
+        printf("%f\n", accumulated_current);
+        printf("%f\n", baseline_offset);
+
+
+        if(accumulated_current > baseline_current){
+            // buehler_set baseline_offset
+            for(int i = 1; i <= LEGS_ACTIVE; i++){
+                buehler_set_down(&buehler_clocks[i],baseline_offset);
+            }
+
+
+            if(tried_lowering){
+                tried_lowering = !tried_lowering;
+            }
+           
+        }else{
+            baseline_current = accumulated_current;
+
+
+            if(tried_lowering){
+                baseline_offset -= (baseline_offset*delta_offset);
+            }else{
+                baseline_offset += (baseline_offset*delta_offset);
+            }
+
+
+            for(int i = 1; i <= LEGS_ACTIVE; i++){
+                buehler_set_down(&buehler_clocks[i],baseline_offset);
+            }
+        }
+    }
 }
