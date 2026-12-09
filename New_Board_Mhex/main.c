@@ -136,17 +136,17 @@ volatile bool autonomous = false;
 int8_t cur_gait = -1;
 int8_t command = STAND;
 
-int _write(int file, char *ptr, int len)
-{
-   (void)file;
-   for (int i = 0; i < len; i++){
-       if (ptr[i] == '\n'){
-           XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, '\r');
-       }
-       XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, ptr[i]);
-   }
-   return len;
-}
+// int _write(int file, char *ptr, int len)
+// {
+//    (void)file;
+//    for (int i = 0; i < len; i++){
+//        if (ptr[i] == '\n'){
+//            XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, '\r');
+//        }
+//        XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, ptr[i]);
+//    }
+//    return len;
+// }
 
 //Forwarded functions
 int16_t get_acceleration(void);
@@ -161,6 +161,15 @@ void IRQ3_Handler(void){ //Naming specific to XMC1400 (from CTRL+P -> startup_XM
     standing_theta = 180.0f;
     command = STAND; //Set the robot to flipped
 } // ERU0_0_IRQHandler (interrupt handler function)
+
+volatile bool flag = false;
+
+void IRQ21_Handler(void)
+{
+    XMC_CCU4_SLICE_ClearEvent(CCU40_CC40, XMC_CCU4_SLICE_IRQ_ID_PERIOD_MATCH);
+    flag = !flag;
+}
+
 
 int main(void)
 {
@@ -196,6 +205,10 @@ int main(void)
 
     NVIC_ClearPendingIRQ((IRQn_Type)3); //# musst math OGU
     NVIC_EnableIRQ((IRQn_Type)3);
+
+    NVIC_ClearPendingIRQ((IRQn_Type)21); //# musst math OGU
+    NVIC_EnableIRQ((IRQn_Type)21);
+    XMC_CCU4_SLICE_StartTimer(CCU40_CC40);
 
     XMC_USIC_CH_RXFIFO_Flush(ESP_UART);
 
@@ -256,6 +269,8 @@ int main(void)
 
 
         uint32_t now = Sys_Millis();
+
+        (void)flag;
 
         for(int i = 1; i <= LEGS_ACTIVE; i++){
             
