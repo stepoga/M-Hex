@@ -618,59 +618,56 @@ void update_gait()
     }
 }
 
+
+uint8_t beacon_sensing2(void);
+void init_state(void);
 /**
  * @brief Reads a single byte from the ESP32 UART and interprets it as a command for the robot
  * 
  * @return Integer value that corresponds to the user command, or -1 if no command was received
  */
-int8_t get_user_command(void)
+ int8_t get_user_command(void)
 {
-    uint8_t byte;
+    /* Check for incoming user commands */
+    if (!XMC_USIC_CH_RXFIFO_IsEmpty(ESP_UART)) {
 
-    //Has the user commanded a new direction?
-    if (XMC_USIC_CH_RXFIFO_IsEmpty(ESP_UART)) {
+        uint8_t byte =
+            (uint8_t)XMC_USIC_CH_RXFIFO_GetData(ESP_UART);
 
-        //No new command
-        return -1;
+        /* Toggle autonomous mode */
+        if (byte != 0 && ((byte & MODE_SELECT_MASK) == 0U)) {
+            autonomous = !autonomous;
+
+            if (autonomous)
+                init_state();
+
+            return STAND;
+        }
+
+        /* Process manual commands */
+        if (!autonomous && byte != 0) {
+
+            if ((byte & FORWARD_MASK) == 0U)
+                return FORWARD;
+
+            if ((byte & LEFT_MASK) == 0U)
+                return LEFT;
+
+            if ((byte & REVERSE_MASK) == 0U)
+                return REVERSE;
+
+            if ((byte & RIGHT_MASK) == 0U)
+                return RIGHT;
+
+            if ((byte & STAND_MASK) == 0U)
+                return STAND;
+        }
     }
 
-    byte = (uint8_t)XMC_USIC_CH_RXFIFO_GetData(ESP_UART);
+    /* Poll Pixy2 independently of ESP commands */
+    if (autonomous)
+        return beacon_sensing2();
 
-    // printf("Received byte: %02X\n", byte);
-
-    if((byte & MODE_SELECT_MASK) == 0U){
-        //TODO 
-        //Go between autonomous and manual mode
-        autonomous = !autonomous;
-        return STAND;
-
-    }
-
-    if(autonomous){
-        return beacon_sensing();
-    }
-
-    //Use mask to get command
-    if ((byte & FORWARD_MASK) == 0U) {
-        return FORWARD;
-    }
-
-    if ((byte & LEFT_MASK) == 0U) {
-        return LEFT;
-    }
-
-    if ((byte & REVERSE_MASK) == 0U) {
-        return REVERSE;
-    }
-
-    if ((byte & RIGHT_MASK) == 0U) {
-        return RIGHT;
-    }
-
-    if((byte & STAND_MASK)== 0U){
-        return STAND;
-    }
-
-    //No recognized command
+    /* No new command in manual mode */
     return -1;
 }

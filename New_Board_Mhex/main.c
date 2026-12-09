@@ -20,93 +20,6 @@ Buehler buehler_clocks[LEGS_ACTIVE + 1];
 //Gait adaptation code
 float accumulated_current;
 
-// MAIN FOR ACCELERATION/FLIPPED: 
-// int main(void)
-// {
-//     cy_rslt_t result;
-
-//     /* Initialize the device and board peripherals */
-//     result = cybsp_init();
-//     if (result != CY_RSLT_SUCCESS)
-//     {
-//         CY_ASSERT(0);
-//     }
-
-
-// write_accel_reg(0x32, 0x30);  // IG_THS1: sensitivity
-// write_accel_reg(0x33, 0x00);  // IG_DUR1: no hold time
-// write_accel_reg(0x30, 0x50);  // IG_CFG1: 6D mode, Z-down event
-// write_accel_reg(0x22, 0x20);  // CTRL3: send interrupt 1 out the INT1 pin
-
-
-// uint8_t reg = 0x31;      // IG_SRC1
-// uint8_t src;
-// i2c_write_bytes(XMC_I2C1_CH0, ACCEL_ADDR, &reg, 1);
-// i2c_read_bytes(XMC_I2C1_CH0, ACCEL_ADDR | 1, &src, 1);
-// printf("IG_SRC1 = 0x%02X\n\r", src);
-
-
-//     int auto_mode = 0;
-//     while (1) {
-
-//         int16_t z = get_acceleration();
-//         if (z < -8000) {        // about -0.5 g
-//             printf("Flipped!\n");
-//         }
-//         XMC_Delay(100);
-
-
-//         if(auto_mode == 1){
-//             //Write state machine code here for beacons
-            
-
-//         }
-//     }//while(1)
-
-
-// }
-
-//pixy main
-// int main(void)
-// {
-//     cy_rslt_t result = cybsp_init();
-//     if (result != CY_RSLT_SUCCESS) { CY_ASSERT(0); }
-
-//     SystemCoreClockUpdate();
-//     if (SysTick_Config(SystemCoreClock / 1000U) != 0U) { while (1) {} }
-
-//     printf("boot\r\n");
-
-//     XMC_UART_CH_ClearStatusFlag(PIXY_UART,
-//         (uint32_t)(XMC_UART_CH_STATUS_FLAG_RECEIVE_INDICATION |
-//                    XMC_UART_CH_STATUS_FLAG_ALTERNATIVE_RECEIVE_INDICATION |
-//                    XMC_UART_CH_STATUS_FLAG_DATA_LOST_INDICATION));
-
-//     /* Step 1: confirm the link before testing the state machine. */
-//     Pixy2Version version;
-//     while (!Pixy2_GetVersion(&version))
-//     {
-//         printf("pixy version failed, retrying\r\n");
-//         uint32_t t = Pixy2_Millis() + 500U;
-//         while ((int32_t)(Pixy2_Millis() - t) < 0) { }
-//     }
-//     printf("pixy fw %u.%u build %u\r\n",
-//            (unsigned)version.firmware_major,
-//            (unsigned)version.firmware_minor,
-//            (unsigned)version.firmware_build);
-
-//     /* Step 2: run the state machine at ~20 Hz. */
-//     uint32_t next_tick = Pixy2_Millis();
-//     while (1)
-//     {
-//         if ((int32_t)(Pixy2_Millis() - next_tick) >= 0)
-//         {
-//             next_tick = Pixy2_Millis() + 50U;
-//             beacon_sensing();
-//         }
-//     }
-// }
-
 //Motor values
 float present_velocity[LEGS_ACTIVE + 1];
 float present_position[LEGS_ACTIVE + 1];
@@ -193,7 +106,7 @@ int main(void)
         }
     }
 
-    XMC_Delay(2000U); //Wait for ESP32 to boot up
+    XMC_Delay(3000U); //Wait for ESP32 to boot up
     // printf("testing");
 
     //Configure accelerometer

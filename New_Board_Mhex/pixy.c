@@ -305,6 +305,10 @@ typedef enum {
 static nav_state_t state = STATE_APPROACH; //Make the state variable and start it in the aaproach state
 // static bool lost_old_beacons = false;
 
+void init_state(void){
+    state = STATE_APPROACH;
+}
+
 //State machine for beacon sensing and movement between the 2 beacons
 uint8_t beacon_sensing(void){
 
@@ -379,3 +383,244 @@ uint8_t beacon_sensing(void){
 
         }//switch
 }//beacon_sensing
+
+// magic stuff
+#define PIXY_UART       XMC_UART0_CH0
+#define PIXY_POLL_MS    50
+#define PIXY_TIMEOUT_MS 100
+
+typedef struct {
+    uint16_t signature;
+    uint16_t x;
+    uint16_t y;
+    uint16_t width;
+    uint16_t height;
+    int16_t angle;
+    uint8_t index;
+    uint8_t age;
+} pixy_block_t;
+
+/* Debugger variables */
+volatile uint8_t rx[64];
+volatile uint32_t rx_count = 0;
+
+volatile pixy_block_t block;
+volatile bool detected = false;
+volatile int pixy_status = 0;
+
+volatile uint32_t successful_polls = 0;
+volatile uint32_t failed_polls = 0;
+
+/* Convert little-endian bytes to uint16_t */
+static uint16_t read_u16(const volatile uint8_t *data)
+{
+    return (uint16_t)data[0] |
+           ((uint16_t)data[1] << 8);
+}
+
+/* Send a request for one detected object */
+static void pixy_request(void)
+{
+    const uint8_t request[] = {
+        0xAE, 0xC1,     /* Sync word */
+        0x20,           /* getBlocks */
+        0x02,           /* Payload length */
+        0xFF,           /* All signatures */
+        0x01            /* Maximum blocks */
+    };
+
+    for (uint32_t i = 0; i < sizeof(request); i++) {
+        XMC_UART_CH_Transmit(PIXY_UART, request[i]);
+    }
+}
+
+/*
+ * Receive a complete response packet.
+ *
+ * Returns:
+ *  0: Success
+ * -1: Timeout
+ * -2: Invalid packet
+ */
+static int pixy_receive(void)
+{
+    rx_count = 0;
+
+    for (uint32_t i = 0; i < PIXY_TIMEOUT_MS; i++) {
+
+        while (!XMC_USIC_CH_RXFIFO_IsEmpty(PIXY_UART)) {
+
+            uint8_t byte =
+                XMC_UART_CH_GetReceivedData(PIXY_UART);
+
+            /* Synchronize with packet header */
+            if (rx_count == 0 && byte != 0xAF)
+                continue;
+
+            if (rx_count == 1 && byte != 0xC1) {
+                rx_count = 0;
+
+                if (byte == 0xAF)
+                    rx[rx_count++] = byte;
+
+                continue;
+            }
+
+            /* Prevent buffer overflow */
+            if (rx_count >= sizeof(rx))
+                return -2;
+
+            rx[rx_count++] = byte;
+
+            /* Check whether entire packet arrived */
+            if (rx_count >= 4) {
+                uint32_t packet_size = 6 + rx[3];
+
+                if (packet_size > sizeof(rx))
+                    return -2;
+
+                if (rx_count == packet_size)
+                    return 0;
+            }
+        }
+
+        XMC_Delay(1);
+    }
+
+    return -1;
+}
+
+/*
+ * Poll Pixy2 for an object.
+ *
+ * Returns:
+ *  1: Object detected
+ *  0: No object detected
+ * -1: Timeout
+ * -2: Invalid packet
+ * -3: Checksum mismatch
+ * -4: Camera error
+ */
+static int pixy_poll(void)
+{
+    detected = false;
+
+    /* Clear stale data from RX FIFO */
+    while (!XMC_USIC_CH_RXFIFO_IsEmpty(PIXY_UART)) {
+        XMC_UART_CH_GetReceivedData(PIXY_UART);
+    }
+
+    pixy_request();
+
+    int result = pixy_receive();
+
+    if (result < 0)
+        return result;
+
+    uint8_t type = rx[2];
+    uint8_t length = rx[3];
+
+    /* Validate checksum */
+    uint16_t checksum = read_u16(&rx[4]);
+    uint16_t sum = 0;
+
+    for (uint32_t i = 0; i < length; i++) {
+        sum += rx[6 + i];
+    }
+
+    if (sum != checksum)
+        return -3;
+
+    /* Check for camera error response */
+    if (type == 0x03)
+        return -4;
+
+    /* Expected getBlocks response */
+    if (type != 0x21)
+        return -2;
+
+    /* No objects detected */
+    if (length == 0)
+        return 0;
+
+    /* One block contains 14 bytes */
+    if (length != 14)
+        return -2;
+
+    /* Parse object information */
+    block.signature = read_u16(&rx[6]);
+    block.x         = read_u16(&rx[8]);
+    block.y         = read_u16(&rx[10]);
+    block.width     = read_u16(&rx[12]);
+    block.height    = read_u16(&rx[14]);
+    block.angle     = (int16_t)read_u16(&rx[16]);
+    block.index     = rx[18];
+    block.age       = rx[19];
+
+    detected = true;
+
+    return 1;
+}
+
+uint8_t beacon_sensing2(void)
+{
+    const int x_center = 157;
+    const int tolerance = 40;
+
+    int result = pixy_poll();
+
+    /* Communication error */
+    if (result < 0)
+        return (uint8_t)-1;
+
+    bool beacon_found = (result == 1);
+
+    switch (state) {
+        case STATE_APPROACH:
+
+            /* Lost sight of beacon */
+            if (!beacon_found) {
+                state = STATE_SEARCH;
+                return LEFT;
+            }
+
+            /* Reached beacon */
+            if (block.width > CLOSE_WIDTH) {
+                state = STATE_TURN_AROUND;
+                return LEFT;
+            }
+
+            /* Beacon is right of center */
+            if (block.x > x_center + tolerance)
+                return RIGHT;
+
+            /* Beacon is left of center */
+            if (block.x < x_center - tolerance)
+                return LEFT;
+
+            /* Beacon is centered */
+            return FORWARD;
+
+        case STATE_TURN_AROUND:
+
+            /* Old beacon is no longer visible */
+            if (!beacon_found)
+                state = STATE_SEARCH;
+
+            return LEFT;
+
+        case STATE_SEARCH:
+
+            /* Found a beacon */
+            if (beacon_found) {
+                state = STATE_APPROACH;
+                return FORWARD;
+            }
+
+            /* Continue searching */
+            return LEFT;
+
+        default:
+            return (uint8_t)-1;
+    }
+}
