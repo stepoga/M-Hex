@@ -499,9 +499,6 @@ void sync_write_velocity(void) {
         float scaled = goal_velocity[id] / .06 / 0.229 *10.0f;
         int32_t raw_vel = (int32_t)(scaled + (scaled >= 0.0f ? 0.5f : -0.5f));
 
-        //TODO
-        // Clamp to Velocity Limit so the motor doesn't silently reject the command
-
         uint32_t uval = (uint32_t)raw_vel; //Safe unsigned cast for right-shifting negative values
 
         tx_packet[idx++] = id;
@@ -557,10 +554,10 @@ void initialize_gait()
 void update_gait()
 {
     uint32_t now = Sys_Millis();
-    uint32_t period_ms = 2000;
-    float duty = 0.55f;
-    float sweep_deg = 55.0;
-    float down_deg = -30.0f;
+    uint32_t period_ms;
+    float duty;
+    float sweep_deg;
+    float down_deg;
     float phases[LEGS_ACTIVE + 1] = {
         0.0f, 
         0.0f, 0.5f, 0.0f,
@@ -585,10 +582,10 @@ void update_gait()
             break;
 
         case FORWARD:
-            period_ms = 2500;
-            duty = 0.60f;
-            sweep_deg = 45.0;
-            down_deg = -20.0f;
+            period_ms = 2750;
+            duty = 0.55;
+            sweep_deg = 33.0;
+            down_deg = -13.0f;
             directions[1] = 1;
             directions[2] = 1;
             directions[3] = 1;
@@ -598,10 +595,10 @@ void update_gait()
             break;
 
         case LEFT:
-            period_ms = 4500;
+            period_ms = 7500;
             duty = 0.70f;
-            sweep_deg = 20.0;
-            down_deg = -15.0f;
+            sweep_deg = 33.0;
+            down_deg = -13.0f;
             directions[1] = -1;
             directions[2] = -1;
             directions[3] = -1;
@@ -612,9 +609,9 @@ void update_gait()
 
         case REVERSE:
             period_ms = 4000;
-            duty = 0.75f;
-            sweep_deg = 25.0;
-            down_deg = -10.0f;
+            duty = 0.65f;
+            sweep_deg = 30.0;
+            down_deg = -13.0f;
             directions[1] = -1;
             directions[2] = -1;
             directions[3] = -1;
@@ -624,10 +621,10 @@ void update_gait()
             break;
 
         case RIGHT:
-            period_ms = 4500;
-            duty = 0.70f;
-            sweep_deg = 20.0;
-            down_deg = -15.0f;
+            period_ms = 7500;
+            duty = 0.70;
+            sweep_deg = 33.0;
+            down_deg = -13.0f;
             directions[1] = 1;
             directions[2] = 1;
             directions[3] = 1;
@@ -666,8 +663,9 @@ void update_gait()
 }
 
 
-uint8_t beacon_sensing2(void);
+int8_t beacon_sensing2(void);
 void init_state(void);
+
 /**
  * @brief Reads a single byte from the ESP32 UART and interprets it as a command for the robot
  * 
@@ -732,10 +730,6 @@ void adapt_gait(float accumulated_current){
         baseline_offset = buehler_get_down(&buehler_clocks[1]);
         first_time = !first_time;
     }else{
-        printf("%f\n", baseline_current);
-        printf("%f\n", accumulated_current);
-        printf("%f\n", baseline_offset);
-
 
         if(accumulated_current > baseline_current){
             // buehler_set baseline_offset

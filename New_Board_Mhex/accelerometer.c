@@ -5,19 +5,6 @@
 #include "accelerometer.h"
 
 
-// int _write(int file, char *ptr, int len)
-// {
-//    (void)file;
-//    for (int i = 0; i < len; i++){
-//        if (ptr[i] == '\n'){
-//            XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, '\r');
-//        }
-//        XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, ptr[i]);
-//    }
-//    return len;
-// }
-
-
 #define CTRL1_REG    0x20          // CTRL1 register address
 #define CTRL1_VALUE  0x67          // AODR=0110 (100 Hz), BDU=0, Z/Y/X enabled
 
@@ -29,7 +16,6 @@ bool configure_ctrl1() //Configure the first accelerometer
     uint8_t data[2] = { CTRL1_REG, CTRL1_VALUE };
     return i2c_write_bytes(XMC_I2C1_CH1, ACCEL_ADDR, data, 2);
 }//configure_ctrl1
-
 
 
 //combine_bytes (Not exactly sure what this does - fix later)
@@ -62,14 +48,6 @@ int16_t get_acceleration(void){
 
     return combine_bytes(read_data[5], read_data[4]);
 }//get_acceleration
-
-
-//====================================================================
-//INTERRUPT STUFF:
-//====================================================================
-
-//Idea: When the robot flips over, fire an interrupt to set a flipped flag to true. Then main() will see it and print "flipped" to the terminal since it's slow to do that in an interrupt handler function.
-
 
 //Write bit field function from lab 4 --> this writes to a part of a register.
 //Changes registers inside the XMC, which the processor reaches through a memory address

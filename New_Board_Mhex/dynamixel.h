@@ -24,6 +24,6 @@ void initialize_gait();
 void update_gait();
 int8_t get_user_command(void);
 unsigned short update_crc(unsigned short crc_accum, unsigned char *data_blk_ptr, unsigned short data_blk_size);
-
+void adapt_gait(float accumulated_current);
 
 #endif /* DYNAMIXEL_H */

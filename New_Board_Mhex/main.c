@@ -12,8 +12,6 @@
 #include "accelerometer.h"
 #include "pixy.h"
 
-// #define CYBSP_DEBUG_UART_HW            (XMC_UART1_CH1)
-
 //Buehler clocks for each leg
 Buehler buehler_clocks[LEGS_ACTIVE + 1];
 
@@ -48,18 +46,6 @@ volatile bool autonomous = false;
 //Want the robot to start in a standing position
 int8_t cur_gait = -1;
 int8_t command = STAND;
-
-// int _write(int file, char *ptr, int len)
-// {
-//    (void)file;
-//    for (int i = 0; i < len; i++){
-//        if (ptr[i] == '\n'){
-//            XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, '\r');
-//        }
-//        XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, ptr[i]);
-//    }
-//    return len;
-// }
 
 //Forwarded functions
 int16_t get_acceleration(void);
@@ -109,8 +95,7 @@ int main(void)
         }
     }
 
-    XMC_Delay(3000U); //Wait for ESP32 to boot up
-    // printf("testing");
+    XMC_Delay(3000U); //Wait for ESP32 & dynamixels to boot up
 
     //Configure accelerometer
     configure_ctrl1();            // accelerometer on, 100 Hz
@@ -162,23 +147,33 @@ int main(void)
         goal_velocity[k] = 0.0;
     }
 
+    //Initialize dynamixels and buehler clocks
     sync_write_velocity();
-
     dynamixel_send_packet(torque_on_packet, sizeof(torque_on_packet));
     initialize_gait(cur_gait);
 
     while(1)
     {
 
+        if(perform_gait_adaptation){
+
+            if(cur_gait == FORWARD){
+                adapt_gait(accumulated_current);
+            }
+
+            accumulated_current = 0.0f;
+            perform_gait_adaptation = false;
+        }
+
         //Superloop
         if(count % 10 == 0){
-            // fresh = sync_read_current();
+            fresh = sync_read_current();
 
-            // if(fresh == 0x3F){
-            //     for(int i =1; i <= LEGS_ACTIVE; i++){
-            //         accumulated_current += fabs(present_current[i]);
-            //     }
-            // }
+            if(fresh == 0x3F){
+                for(int i =1; i <= LEGS_ACTIVE; i++){
+                    accumulated_current += fabs(present_current[i]);
+                }
+            }
         }
 
         fresh = sync_read_state();

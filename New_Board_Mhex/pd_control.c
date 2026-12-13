@@ -1,7 +1,8 @@
 #include "pd_control.h"
-#include <stdio.h>
 #include <math.h>
 
+//PD Controller function provided by CMU Mini RHEX
+//Link : https://github.com/robomechanics/MiniRHex
 float pd_controller(float theta_act, float theta_des, float v_act, float v_des, float kp, float kd){
  	float diff = fmod(theta_des - theta_act, 360);
  	float shortest_distance = 180 - fabs(fabs(diff) - 180);

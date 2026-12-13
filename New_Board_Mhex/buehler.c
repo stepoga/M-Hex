@@ -5,6 +5,10 @@
 
 #define BUEHLER_EPSILON 0.0001f
 
+//Main logic for the buehler clock was derived from CMU's code for a mini rhex. AI was then used for better organizing the buehler clock code
+//into one file that would allow each servo to have its own easily adjustable buehler clock
+// Link : https://github.com/robomechanics/MiniRHex
+
 static float wrap_degrees(float angle)
 {
     //Keep the result in [-180, 180)
